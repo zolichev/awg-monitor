@@ -1,0 +1,6 @@
+[Unit]
+Description=Check AWG Monitor TLS certificate
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/awg-monitor renew-cert

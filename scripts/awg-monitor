@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo 'Run with sudo'; exit 1; }
+ROOT=/opt/awg-monitor
+SERVICE=awg-monitor-collector.service
+TIMER=awg-monitor-cert.timer
+compose(){ docker compose --project-directory "$ROOT" -p awg-monitor -f "$ROOT/docker-compose.yml" "$@"; }
+cmd=${1:-help}; shift || true
+case "$cmd" in
+ start) systemctl start "$SERVICE"; compose up -d;;
+ stop) docker stop awg-monitor-web >/dev/null 2>&1 || true; systemctl stop "$SERVICE";;
+ restart) "$0" stop; "$0" start;;
+ enable) systemctl enable --now "$SERVICE" "$TIMER"; compose up -d; docker update --restart=unless-stopped awg-monitor-web >/dev/null;;
+ disable) systemctl disable --now "$SERVICE" "$TIMER"; if docker inspect awg-monitor-web >/dev/null 2>&1; then docker update --restart=no awg-monitor-web >/dev/null; docker stop awg-monitor-web >/dev/null; fi;;
+ status) systemctl status "$SERVICE" "$TIMER" --no-pager || true; compose ps -a;;
+ logs) journalctl -u "$SERVICE" -n 50 --no-pager; docker logs --tail 50 awg-monitor-web;;
+ diagnose) systemctl is-active "$SERVICE"; ls -lah "$ROOT/data"; docker exec awg-monitor-web python /app/diagnose.py;;
+ backup) python3 "$ROOT/scripts/backup.py";;
+ passwd) PYTHONPATH="$ROOT/scripts" python3 - <<'PY'
+import json
+from pathlib import Path
+from configure import prompt,password_hash,atomic_json
+p=Path('/opt/awg-monitor/app/web.json'); d=json.loads(p.read_text()); d.update(password_hash(prompt())); atomic_json(p,d,65532)
+PY
+ if [[ $(docker inspect -f '{{.State.Running}}' awg-monitor-web 2>/dev/null || true) == true ]]; then docker restart awg-monitor-web >/dev/null; fi;;
+ renew-cert) exec 9>/run/lock/awg-monitor.lock; flock -x 9; result=$(python3 "$ROOT/scripts/tls.py" "$@"); echo "$result"; if [[ $result == *renewed ]] && [[ $(docker inspect -f '{{.State.Running}}' awg-monitor-web 2>/dev/null || true) == true ]]; then docker restart awg-monitor-web >/dev/null; fi;;
+ cert) echo "$ROOT/ca/ca.crt"; openssl x509 -in "$ROOT/ca/ca.crt" -noout -fingerprint -sha256 -dates;;
+ uninstall)
+  if [[ $# -gt 1 || ( $# -eq 1 && $1 != --purge ) ]]; then echo 'Usage: awg-monitor uninstall [--purge]'; exit 2; fi
+  systemctl disable --now "$TIMER" "$SERVICE" 2>/dev/null || true
+  systemctl stop awg-monitor-cert.service 2>/dev/null || true
+  if [[ -f $ROOT/docker-compose.yml ]]; then compose down; elif docker inspect awg-monitor-web >/dev/null 2>&1; then docker rm -f awg-monitor-web; fi
+  rm -f /etc/systemd/system/awg-monitor-{collector.service,cert.service,cert.timer}
+  systemctl daemon-reload
+  rm -f /usr/local/bin/awg-monitor
+  if [[ ${1:-} == --purge ]]; then rm -rf -- "$ROOT"; else echo "Data, TLS CA, credentials and backups retained in $ROOT"; fi;;
+ help|--help|-h) echo 'awg-monitor {start|stop|restart|enable|disable|status|logs|diagnose|passwd|backup|cert|renew-cert [--force]|uninstall [--purge]}' ;;
+ *) echo "Unknown command: $cmd" >&2; exit 2;;
+esac

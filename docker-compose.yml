@@ -1,0 +1,22 @@
+services:
+  web:
+    image: ${IMAGE:-python:3.12-slim}
+    container_name: awg-monitor-web
+    restart: unless-stopped
+    user: '65532:65532'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 1.0
+    environment:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUNBUFFERED: '1'
+    ports:
+      - '${PUBLISH:?PUBLISH required}'
+    volumes:
+      - ./app:/app:ro
+      - ./data:/data:ro
+      - ./tls:/tls:ro
+    command: ['python', '/app/web.py']

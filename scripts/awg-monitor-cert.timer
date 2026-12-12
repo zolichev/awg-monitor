@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily AWG Monitor TLS certificate check
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=15min
+[Install]
+WantedBy=timers.target

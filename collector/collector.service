@@ -1,0 +1,15 @@
+[Unit]
+Description=AmneziaWG monitor collector
+After=docker.service
+Requires=docker.service
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/bin/env python3 /opt/awg-monitor/collector.py
+Restart=always
+RestartSec=5
+UMask=0027
+NoNewPrivileges=true
+[Install]
+WantedBy=multi-user.target

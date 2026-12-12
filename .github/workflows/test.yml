@@ -1,0 +1,18 @@
+name: Test
+on: [push, pull_request]
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bash syntax
+        run: |
+          bash -n install.sh
+          bash -n uninstall.sh
+          bash -n scripts/awg-monitor
+      - name: Python and JS syntax
+        run: |
+          python3 -m compileall -q collector web scripts tests
+          node --check web/static/app.js
+      - name: Integration tests
+        run: sudo python3 -m unittest discover -s tests -v
